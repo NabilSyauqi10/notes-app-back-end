@@ -9,14 +9,14 @@ class NoteRepositories {
     this.pool = new Pool();
   }
 
-  async createNote({ title, body, tags }) {
+  async createNote({ title, body, tags, owner }) {
     const id = nanoid(16);
     const createdAt = new Date().toISOString();
     const updatedAt = createdAt;
 
     const query = {
-      text: `INSERT INTO notes(id, title, body, tags, created_at, updated_at) VALUES($1, $2, $3, $4, $5, $6) RETURNING ${noteColumns}`,
-      values: [id, title, body, tags, createdAt, updatedAt],
+      text: `INSERT INTO notes(id, title, body, tags, created_at, updated_at, owner) VALUES($1, $2, $3, $4, $5, $6, $7) RETURNING ${noteColumns}`,
+      values: [id, title, body, tags, createdAt, updatedAt, owner],
     };
 
     const result = await this.pool.query(query);
@@ -24,18 +24,23 @@ class NoteRepositories {
     return result.rows[0];
   }
 
-  async getNotes(title = '') {
+  async getNotes(owner, title = '') {
     if (title !== '') {
       const query = {
-        text: `SELECT ${noteColumns} FROM notes WHERE title = $1`,
-        values: [title],
+        text: `SELECT ${noteColumns} FROM notes WHERE owner = $1 AND title = $2`,
+        values: [owner, title],
       };
 
       const result = await this.pool.query(query);
       return result.rows;
     }
 
-    const result = await this.pool.query(`SELECT ${noteColumns} FROM notes`);
+    const query = {
+      text: `SELECT ${noteColumns} FROM notes WHERE owner = $1`,
+      values: [owner],
+    };
+
+    const result = await this.pool.query(query);
     return result.rows;
   }
 
@@ -72,6 +77,27 @@ class NoteRepositories {
     const result = await this.pool.query(query);
 
     return result.rows[0]?.id;
+  }
+
+  async verifyNoteOwner(id, owner) {
+    const query = {
+      text: 'SELECT * FROM notes WHERE id = $1',
+      values: [id],
+    };
+
+    const result = await this.pool.query(query);
+
+    if (!result.rows.length) {
+      return null;
+    }
+
+    const note = result.rows[0];
+
+    if (note.owner !== owner) {
+      return null;
+    }
+
+    return note;
   }
 }
 
