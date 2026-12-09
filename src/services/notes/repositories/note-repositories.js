@@ -1,12 +1,15 @@
 import pkg from 'pg';
 const { Pool } = pkg;
 import { nanoid } from 'nanoid';
+import collaborationRepositories from '../../collaborations/repositories/collaboration-repositories.js';
 
 const noteColumns = 'id, title, body, tags, created_at AS "createdAt", updated_at AS "updatedAt"';
+const joinedNoteColumns = 'notes.id, notes.title, notes.body, notes.tags, notes.created_at AS "createdAt", notes.updated_at AS "updatedAt"';
 
 class NoteRepositories {
   constructor() {
     this.pool = new Pool();
+    this.collaborationRepositories = collaborationRepositories;
   }
 
   async createNote({ title, body, tags, owner }) {
@@ -27,7 +30,10 @@ class NoteRepositories {
   async getNotes(owner, title = '') {
     if (title !== '') {
       const query = {
-        text: `SELECT ${noteColumns} FROM notes WHERE owner = $1 AND title = $2`,
+        text: `SELECT ${joinedNoteColumns} FROM notes
+          LEFT JOIN collaborations ON collaborations.note_id = notes.id
+          WHERE (notes.owner = $1 OR collaborations.user_id = $1) AND notes.title = $2
+          GROUP BY notes.id`,
         values: [owner, title],
       };
 
@@ -36,7 +42,10 @@ class NoteRepositories {
     }
 
     const query = {
-      text: `SELECT ${noteColumns} FROM notes WHERE owner = $1`,
+      text: `SELECT ${joinedNoteColumns} FROM notes
+        LEFT JOIN collaborations ON collaborations.note_id = notes.id
+        WHERE notes.owner = $1 OR collaborations.user_id = $1
+        GROUP BY notes.id`,
       values: [owner],
     };
 
@@ -46,7 +55,10 @@ class NoteRepositories {
 
   async getNoteById(id) {
     const query = {
-      text: `SELECT ${noteColumns} FROM notes WHERE id = $1`,
+      text: `SELECT notes.*, users.username
+        FROM notes
+        LEFT JOIN users ON users.id = notes.owner
+        WHERE notes.id = $1`,
       values: [id],
     };
 
@@ -98,6 +110,18 @@ class NoteRepositories {
     }
 
     return note;
+  }
+
+  async verifyNoteAccess(noteId, userId) {
+    const ownerResult = await this.verifyNoteOwner(noteId, userId);
+
+    if (ownerResult) {
+      return ownerResult;
+    }
+
+    const result = await this.collaborationRepositories.verifyCollaborator(noteId, userId);
+
+    return result;
   }
 }
 

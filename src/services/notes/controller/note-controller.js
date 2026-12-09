@@ -2,7 +2,7 @@ import NoteRepositories from '../repositories/note-repositories.js';
 import { InvariantError, NotFoundError, AuthorizationError } from '../../../exceptions/index.js';
 import response from '../../../utils/response.js';
 
-const verifyNoteAccess = async (id, owner) => {
+const verifyNoteOwner = async (id, owner) => {
   const note = await NoteRepositories.getNoteById(id);
 
   if (!note) {
@@ -12,6 +12,22 @@ const verifyNoteAccess = async (id, owner) => {
   const isOwner = await NoteRepositories.verifyNoteOwner(id, owner);
 
   if (!isOwner) {
+    return { error: new AuthorizationError('Anda tidak berhak mengakses resource ini') };
+  }
+
+  return { note };
+};
+
+const verifyNoteAccess = async (id, owner) => {
+  const note = await NoteRepositories.getNoteById(id);
+
+  if (!note) {
+    return { error: new NotFoundError('Catatan tidak ditemukan') };
+  }
+
+  const hasAccess = await NoteRepositories.verifyNoteAccess(id, owner);
+
+  if (!hasAccess) {
     return { error: new AuthorizationError('Anda tidak berhak mengakses resource ini') };
   }
 
@@ -63,6 +79,7 @@ export const editNoteById = async (req, res, next) => {
     body,
     tags
   } = req.validated;
+
   const { id: owner } = req.user;
 
   const { error } = await verifyNoteAccess(id, owner);
@@ -78,6 +95,10 @@ export const editNoteById = async (req, res, next) => {
     tags
   });
 
+  if (!note) {
+    return next(new NotFoundError('Catatan tidak ditemukan'));
+  }
+
   return response(res, 200, 'Catatan berhasil diperbarui', note);
 };
 
@@ -85,7 +106,7 @@ export const deleteNoteById = async (req, res, next) => {
   const { id } = req.params;
   const { id: owner } = req.user;
 
-  const { error } = await verifyNoteAccess(id, owner);
+  const { error } = await verifyNoteOwner(id, owner);
 
   if (error) {
     return next(error);

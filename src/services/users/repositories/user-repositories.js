@@ -64,6 +64,27 @@ class UserRepositories {
     }
     return id;
   }
+
+  async getUsersByUsername(username) {
+    const query = {
+      text: 'SELECT id, username, fullname FROM users WHERE username LIKE $1',
+      values: [`%${username}%`],
+    };
+
+    const result = await this.pool.query(query);
+    return result.rows;
+  }
 }
+
+export const getUsersByUsername = async (req, res, next) => {
+  const username = req.query.username;
+  const user = await UserRepositories.getUsersByUsername(username);
+
+  if (!user) {
+    return next(new NotFoundError('User tidak ditemukan'));
+  }
+
+  return response(res, 200, 'User berhasil ditampilkan', { users: user });
+};
 
 export default new UserRepositories();
